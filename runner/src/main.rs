@@ -24,8 +24,9 @@ use std::time::{Duration, Instant};
 
 const DEFAULT_MODEL: &str = "Mdavis99/Hy-MT3-1.8B-UK:Q4_K_M";
 const DEFAULT_ALIAS: &str = "hy-mt3-uk";
-// 8080 is often taken (Vaultwarden, dashboards); 8090 is free on a clean Windows box.
-const DEFAULT_PORT: u16 = 8090;
+// 8080 (dashboards, Vaultwarden), 8090 (Hermes' STT server) and 11434 (Ollama) are commonly
+// taken on Windows, so the runner picks 8077 unless you pass --port.
+const DEFAULT_PORT: u16 = 8077;
 
 const PROMPT: &str = "Translate the following text into {target}. Note that you should **only output the translated \
 result without any additional explanation**:\n\n{text}";
@@ -74,7 +75,7 @@ USAGE:
 OPTIONS:
     --model <repo[:quant] | file>   Hugging Face repo or local .gguf
                                     (default: Mdavis99/Hy-MT3-1.8B-UK:Q4_K_M)
-    --port <n>                      port on 127.0.0.1 (default: 8090)
+    --port <n>                      port on 127.0.0.1 (default: 8077)
     --ctx <n>                       context size (default: 8192)
     --slots <n>                     parallel slots (default: 2)
     --ngl <all|0|n>                 GPU layers (default: all, use 0 for CPU only)

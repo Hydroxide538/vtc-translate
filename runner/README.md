@@ -5,9 +5,9 @@ flags the Hy-MT3 translation models need, downloads our fine-tune from Hugging F
 server answers and prints the two values the extension wants.
 
 ```powershell
-vtc-llama serve                          # default: Mdavis99/Hy-MT3-1.8B-UK:Q4_K_M on port 8090
+vtc-llama serve                          # default: Mdavis99/Hy-MT3-1.8B-UK:Q4_K_M on port 8077
 vtc-llama serve --ngl 0                  # CPU only
-vtc-llama serve --port 8091              # 8090 taken
+vtc-llama serve --port 8091              # 8077 taken
 vtc-llama serve --model C:\models\x.gguf # your own GGUF
 vtc-llama test                           # one sentence through the running server
 vtc-llama --help

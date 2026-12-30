@@ -269,15 +269,23 @@ $watcher = Join-Path $InstallDir 'Pin-Panel.ps1'
 $withWatcher = $Topmost
 if (-not $Topmost -and -not $Quiet) { $withWatcher = AskYesNo 'Keep the floating panel always on top? (adds a tiny background task)' $true }
 if ($withWatcher -and (Test-Path $watcher)) {
-  try {
-    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f $watcher)
-    $trigger = New-ScheduledTaskTrigger -AtLogOn
-    Register-ScheduledTask -TaskName 'VTC Panel Topmost' -Action $action -Trigger $trigger -Force `
-      -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries) | Out-Null
-    Start-ScheduledTask -TaskName 'VTC Panel Topmost'
-    Say 'Always-on-top panel: enabled.' 'Green'
-  } catch {
-    Say "Could not register the topmost task ($($_.Exception.Message)) - the panel still works, just not pinned." 'Yellow'
+  $taskName = 'VTC Panel Topmost'
+  $existing = $null
+  try { $existing = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue } catch { }
+  if ($existing) {
+    Say 'Always-on-top panel: an existing task already handles it, leaving it in place.' 'Green'
+  } else {
+    try {
+      $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f $watcher)
+      $trigger = New-ScheduledTaskTrigger -AtLogOn
+      Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Force `
+        -Settings (New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries) | Out-Null
+      Start-ScheduledTask -TaskName $taskName
+      Say 'Always-on-top panel: enabled.' 'Green'
+    } catch {
+      Say "Could not register the topmost task ($($_.Exception.Message)) - the panel still works, just not pinned." 'Yellow'
+      Say 'Tip: run this installer once from an elevated PowerShell to create the task.' 'Yellow'
+    }
   }
 }
 
@@ -292,4 +300,4 @@ Say ("  extension : {0}" -f $InstallDir)
 if ($llama) { Say ("  llama.cpp : {0}" -f $llama) }
 if (Test-Path $runner) { Say ("  runner    : {0}" -f $runner) }
 Say ("  model     : {0}" -f $Model)
-Say  '  Settings  : http://127.0.0.1:8090/v1  with model  hy-mt3-uk  (press Test, then Save)'
+Say  '  Settings  : http://127.0.0.1:8077/v1  with model  hy-mt3-uk  (press Test, then Save)'

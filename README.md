@@ -34,7 +34,7 @@ and on CPU — it is what this project is tuned for, and it is the model behind 
 vtc-llama serve      # downloads Mdavis99/Hy-MT3-1.8B-UK:Q4_K_M on first run, then serves it
 ```
 
-That prints the two values the extension wants: endpoint `http://127.0.0.1:8090/v1`, model `hy-mt3-uk`.
+That prints the two values the extension wants: endpoint `http://127.0.0.1:8077/v1`, model `hy-mt3-uk`.
 Model card, benchmarks and other formats: [Mdavis99/Hy-MT3-1.8B-UK](https://huggingface.co/Mdavis99/Hy-MT3-1.8B-UK).
 
 Prefer a general-purpose model instead? Translation is an easy job for a small model, so start small and go up only
@@ -91,10 +91,10 @@ The runner is a ~200-line, dependency-free Rust program in [`runner/`](runner) (
 endpoint to paste into the extension.
 
 ```powershell
-vtc-llama serve                     # default: our model, port 8090, all layers on the GPU
+vtc-llama serve                     # default: our model, port 8077, all layers on the GPU
 vtc-llama serve --ngl 0             # no GPU? CPU only
 vtc-llama serve --model C:\models\whatever.gguf
-vtc-llama serve --port 8091         # if 8090 is taken
+vtc-llama serve --port 8091         # if 8077 is taken
 vtc-llama test                      # send one sentence through the running server
 vtc-llama --help
 ```
@@ -102,7 +102,7 @@ vtc-llama --help
 Prefer to drive llama.cpp yourself? The equivalent command is:
 
 ```powershell
-llama-server.exe -hf Mdavis99/Hy-MT3-1.8B-UK:Q4_K_M --alias hy-mt3-uk --jinja -c 8192 -np 2 -ngl all --port 8090
+llama-server.exe -hf Mdavis99/Hy-MT3-1.8B-UK:Q4_K_M --alias hy-mt3-uk --jinja -c 8192 -np 2 -ngl all --port 8077
 ```
 
 `-hf owner/repo:quant` makes llama.cpp download the GGUF from Hugging Face on first run, so there is no manual file to
@@ -138,10 +138,10 @@ Click the toolbar icon → **⚙** (or right-click the icon → Options).
 
 - **Quick setup** — pick a preset, edit the URL / model / key, press **Test**, press **Save & finish**.
 - **Servers** — every backend is a card: URL, model, key, sampling, prompt template, timeout, **Test**, **Delete**. Add as many as you like; the dropdown picks the active one.
-- The URL must be the OpenAI-compatible base, usually ending in **`/v1`** — e.g. `http://127.0.0.1:8090/v1`.
+- The URL must be the OpenAI-compatible base, usually ending in **`/v1`** — e.g. `http://127.0.0.1:8077/v1`.
 - **API key** is optional for local servers and required by most hosted ones. `Hy-MT3` model names automatically get their own prompt template and sampling.
 
-The wizard's first preset is the one this repo is built around: `http://127.0.0.1:8090/v1` with `hy-mt3-uk`, i.e. the
+The wizard's first preset is the one this repo is built around: `http://127.0.0.1:8077/v1` with `hy-mt3-uk`, i.e. the
 `vtc-llama` runner serving our fine-tune on your own machine. The other presets are one click away.
 
 ---
@@ -162,7 +162,7 @@ If you run a gateway for users but do not want to hand out your real API key (or
 
 | Symptom | Fix |
 |---|---|
-| `Cannot reach http://127.0.0.1:8090/v1` | The model server isn't running. Start **VTC Translate Server** (or run `vtc-llama serve`), wait for the "ready" banner, then press **Test** again. |
+| `Cannot reach http://127.0.0.1:8077/v1` | The model server isn't running. Start **VTC Translate Server** (or run `vtc-llama serve`), wait for the "ready" banner, then press **Test** again. |
 | `Cannot reach http://127.0.0.1:11434/v1` | Ollama isn't running. Start it (or run `ollama serve`), then press **Test** again. |
 | `vtc-llama: could not find llama-server.exe` | Point it at your llama.cpp folder: `vtc-llama serve --llama-dir C:\path\to\llama.cpp`, or set `VTC_LLAMA_DIR`. |
 | `HTTP 404` | The URL is missing `/v1`, or the model name is wrong — Settings → **Test** shows the models the server actually has. |

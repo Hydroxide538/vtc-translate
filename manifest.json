@@ -2,29 +2,54 @@
   "manifest_version": 3,
   "name": "VTC Translate",
   "short_name": "VTC Translate",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Translate selections and whole pages, and type translations straight into any chat box. Ships a runner for llama.cpp and a 1.8B English-Ukrainian model; also works with Ollama, LM Studio, vLLM or any OpenAI-compatible API.",
-  "permissions": ["storage", "contextMenus", "scripting"],
-  "host_permissions": ["<all_urls>"],
-  "background": { "service_worker": "background.js" },
+  "permissions": [
+    "storage",
+    "contextMenus",
+    "scripting"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["content.js"],
-      "css": ["content.css"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
       "run_at": "document_idle"
     }
   ],
-  "action": { "default_popup": "popup.html", "default_title": "VTC Translate" },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "VTC Translate"
+  },
   "options_page": "options.html",
-  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
   "commands": {
     "translate-selection": {
-      "suggested_key": { "default": "Alt+T" },
+      "suggested_key": {
+        "default": "Alt+T"
+      },
       "description": "Translate the selected text"
     },
     "translate-page": {
-      "suggested_key": { "default": "Alt+P" },
+      "suggested_key": {
+        "default": "Alt+P"
+      },
       "description": "Translate the whole page"
     }
   }
