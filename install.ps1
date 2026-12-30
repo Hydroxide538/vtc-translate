@@ -1,5 +1,5 @@
-﻿<#
-  VTC Translate — installer / setup wizard
+<#
+  VTC Translate - installer / setup wizard
   ----------------------------------------
   One command:
       irm https://raw.githubusercontent.com/Hydroxide538/vtc-translate/main/install.ps1 | iex
@@ -88,7 +88,7 @@ function Get-Hardware {
 }
 
 function Recommend-Model($hw) {
-  if ($hw.VramGB -ge 24) { return @('gemma3:27b', 'Best quality — needs 24 GB+ VRAM') }
+  if ($hw.VramGB -ge 24) { return @('gemma3:27b', 'Best quality - needs 24 GB+ VRAM') }
   if ($hw.VramGB -ge 14 -or $hw.RamGB -ge 32) { return @('gemma3:12b', 'Great quality, comfortable for your hardware') }
   if ($hw.VramGB -ge 7 -or $hw.RamGB -ge 16) { return @('qwen2.5:7b-instruct', 'The sweet spot for translation') }
   if ($hw.VramGB -ge 4 -or $hw.RamGB -ge 8)  { return @('qwen2.5:3b-instruct', 'Small and fast; fits a 4 GB GPU') }
@@ -98,7 +98,7 @@ function Recommend-Model($hw) {
 # ---------- 1. gather the extension files ----------
 
 Say ''
-Say '  VTC Translate — setup' 'Cyan'
+Say '  VTC Translate - setup' 'Cyan'
 Say '  --------------------' 'Cyan'
 
 $src = $null
@@ -154,8 +154,8 @@ if ($chosen -eq 'auto') {
     Say ''
     Say 'No local model server answered on this PC (Ollama :11434, LM Studio :1234, llama.cpp :8080, vLLM :8000).' 'Yellow'
     Say '  1) Install Ollama now and pull a model for this PC   (recommended)'
-    Say '  2) I already have an OpenAI-compatible server — enter its URL'
-    Say '  3) Skip — I will set it up inside the extension later'
+    Say '  2) I already have an OpenAI-compatible server - enter its URL'
+    Say '  3) Skip - I will set it up inside the extension later'
     $pick = Ask 'Choose 1, 2 or 3' '1'
     switch ($pick) {
       '2' { $chosen = 'other' }
@@ -189,7 +189,7 @@ if ($chosen -eq 'ollama') {
     Say ("This PC: {0} GB RAM, GPU: {1}{2}" -f $hw.RamGB, $(if ($hw.Gpu) { $hw.Gpu } else { 'none detected' }), $(if ($hw.VramGB) { " ($($hw.VramGB) GB VRAM)" } else { '' }))
     $rec = Recommend-Model $hw
     $recommended = $rec[0]
-    Say ("Recommended for translation: {0} — {1}" -f $rec[0], $rec[1]) 'Cyan'
+    Say ("Recommended for translation: {0} - {1}" -f $rec[0], $rec[1]) 'Cyan'
     if (-not $Model) { $Model = Ask "Model to pull (Enter = $recommended)" $recommended }
 
     # make sure the server is up before pulling
@@ -201,7 +201,7 @@ if ($chosen -eq 'ollama') {
     }
 
     Say "Pulling $Model (this can take a few minutes and several GB)..."
-    try { & $ollamaExe pull $Model } catch { Say "Pull failed — run it yourself later: ollama pull $Model" 'Yellow' }
+    try { & $ollamaExe pull $Model } catch { Say "Pull failed - run it yourself later: ollama pull $Model" 'Yellow' }
   } else {
     Say 'Ollama is still not installed. Set the provider up inside the extension instead.' 'Yellow'
     $chosen = 'skip'
@@ -251,7 +251,7 @@ if ($withWatcher) {
     Start-ScheduledTask -TaskName 'VTC Panel Topmost'
     Say 'Always-on-top panel: enabled.' 'Green'
   } catch {
-    Say "Could not register the topmost task ($($_.Exception.Message)) — the panel still works, just not pinned." 'Yellow'
+    Say "Could not register the topmost task ($($_.Exception.Message)) - the panel still works, just not pinned." 'Yellow'
   }
 }
 
