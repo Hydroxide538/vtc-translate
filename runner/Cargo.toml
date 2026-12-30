@@ -1,0 +1,12 @@
+[package]
+name = "vtc-llama"
+version = "0.1.0"
+edition = "2021"
+description = "Local llama.cpp runner for VTC Translate (downloads and serves the Hy-MT3-1.8B-UK fine-tune)"
+license = "MIT"
+
+[[bin]]
+name = "vtc-llama"
+path = "src/main.rs"
+
+[dependencies]

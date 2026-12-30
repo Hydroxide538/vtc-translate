@@ -6,6 +6,12 @@
 // Provider presets used by the setup wizard. No secrets live in this file:
 // every API key belongs to the person running the extension.
 const PRESETS = {
+  vtc: {
+    name: 'VTC model via llama.cpp', url: 'http://127.0.0.1:8090/v1',
+    model: 'hy-mt3-uk',
+    doc: 'https://huggingface.co/Mdavis99/Hy-MT3-1.8B-UK',
+    hint: 'Our 1.8B EN↔UK fine-tune (1.2 GB). Start it with `vtc-llama serve` — see the README.'
+  },
   ollama: {
     name: 'Ollama (local)', url: 'http://127.0.0.1:11434/v1', model: 'qwen2.5:7b-instruct',
     doc: 'https://ollama.com/download', hint: 'Start the Ollama app once, then run: ollama pull qwen2.5:7b-instruct'

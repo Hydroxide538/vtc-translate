@@ -8,3 +8,5 @@ pin-panel.log
 # local test profiles
 test-profile/
 .vscode/
+runner/target/
+runner/*.pdb

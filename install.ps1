@@ -9,27 +9,32 @@
 
   What it does
     1. copies the extension into %LOCALAPPDATA%\VTC Translate
-    2. finds a local model server (Ollama, LM Studio, llama.cpp, vLLM)
-    3. if you have none: offers to install Ollama and picks a model for your hardware
-    4. opens the extensions page and tells you the one click left
+    2. installs vtc-llama.exe (the Rust runner from this repo)
+    3. installs llama.cpp (CUDA build when an NVIDIA GPU is present, else CPU)
+    4. creates a "VTC Translate Server" shortcut that starts our model
+    5. opens the extensions page and copies the folder to your clipboard
 
-  It never needs admin rights and never touches the network except to download
-  the extension itself and (if you say yes) Ollama + a model.
+  The model (Mdavis99/Hy-MT3-1.8B-UK, 1.2 GB) downloads on the first run of the
+  server shortcut, so this script stays small unless it has to fetch llama.cpp.
+  It never needs admin rights.
 #>
 [CmdletBinding()]
 param(
-  [ValidateSet('auto', 'ollama', 'lmstudio', 'llamacpp', 'vllm', 'other', 'skip')]
-  [string]$Provider = 'auto',
-  [string]$Model,
-  [string]$Url,
   [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'VTC Translate'),
+  [string]$LlamaDir,
+  [string]$Model = 'Mdavis99/Hy-MT3-1.8B-UK:Q4_K_M',
+  [string]$Repo = 'Hydroxide538/vtc-translate',
+  [switch]$CpuOnly,      # force the CPU build of llama.cpp
+  [switch]$SkipLlama,    # do not download llama.cpp (use with -LlamaDir)
   [switch]$NoBrowser,
+  [switch]$NoShortcut,
   [switch]$Topmost,
   [switch]$Quiet
 )
 
 $ErrorActionPreference = 'Stop'
-$repoZip = 'https://github.com/Hydroxide538/vtc-translate/archive/refs/heads/main.zip'
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072 } catch { }
+$repoZip = "https://github.com/$Repo/archive/refs/heads/main.zip"
 $extFiles = @('manifest.json', 'background.js', 'content.js', 'content.css', 'popup.html', 'popup.js',
               'options.html', 'options.js', 'Pin-Panel.ps1', 'README.md', 'LICENSE', 'icons')
 
@@ -52,47 +57,50 @@ function AskYesNo($prompt, $defaultYes = $true) {
   return ($a -eq 'y' -or $a -eq 'yes')
 }
 
-function Get-ModelList([string]$base) {
-  foreach ($path in @('/models', '/api/tags')) {
-    try {
-      $r = Invoke-RestMethod -Uri ($base.TrimEnd('/') + $path) -TimeoutSec 3
-      $ids = @()
-      if ($r.data)   { $ids = @($r.data   | ForEach-Object { $_.id }) }
-      if ($r.models) { $ids = @($r.models | ForEach-Object { if ($_.name) { $_.name } else { $_.model } }) }
-      return [pscustomobject]@{ Models = @($ids | Where-Object { $_ }) }
-    } catch { }
-  }
-  return $null   # server not reachable
+function Get-Json([string]$uri) {
+  return Invoke-RestMethod -Uri $uri -UseBasicParsing -TimeoutSec 40 -Headers @{ 'User-Agent' = 'vtc-translate-installer' }
 }
 
-function Get-Hardware {
-  $ram = 0
-  try { $ram = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB) } catch { }
-  $gpu = $null; $vram = 0
-  try {
-    $line = (& nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>$null | Select-Object -First 1)
-    if ($line) {
-      $parts = $line -split ','
-      $gpu = $parts[0].Trim()
-      $mib = [double]($parts[1] -replace '[^\d\.]', '')   # nvidia-smi always reports MiB
-      $vram = [math]::Round($mib / 1024)
+function Download([string]$uri, [string]$dest) {
+  $old = $ProgressPreference
+  $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest is very slow with the progress bar on
+  try { Invoke-WebRequest -Uri $uri -OutFile $dest -UseBasicParsing -Headers @{ 'User-Agent' = 'vtc-translate-installer' } }
+  finally { $ProgressPreference = $old }
+}
+
+function Find-LlamaServer([string[]]$dirs) {
+  foreach ($d in $dirs) {
+    if (-not $d) { continue }
+    $direct = Join-Path $d 'llama-server.exe'
+    if (Test-Path $direct) { return (Split-Path $direct -Parent) }
+    if (Test-Path $d) {
+      $sub = Get-ChildItem $d -Directory -ErrorAction SilentlyContinue |
+             Where-Object { Test-Path (Join-Path $_.FullName 'llama-server.exe') } |
+             Sort-Object LastWriteTime -Descending | Select-Object -First 1
+      if ($sub) { return $sub.FullName }
     }
-  } catch { }
-  if (-not $gpu) {
-    try {
-      $vc = Get-CimInstance Win32_VideoController | Sort-Object AdapterRAM -Descending | Select-Object -First 1
-      if ($vc) { $gpu = $vc.Name }
-    } catch { }
   }
-  [pscustomobject]@{ RamGB = $ram; Gpu = $gpu; VramGB = $vram }
+  $cmd = Get-Command llama-server -ErrorAction SilentlyContinue
+  if ($cmd) { return (Split-Path $cmd.Source -Parent) }
+  return $null
 }
 
-function Recommend-Model($hw) {
-  if ($hw.VramGB -ge 24) { return @('gemma3:27b', 'Best quality - needs 24 GB+ VRAM') }
-  if ($hw.VramGB -ge 14 -or $hw.RamGB -ge 32) { return @('gemma3:12b', 'Great quality, comfortable for your hardware') }
-  if ($hw.VramGB -ge 7 -or $hw.RamGB -ge 16) { return @('qwen2.5:7b-instruct', 'The sweet spot for translation') }
-  if ($hw.VramGB -ge 4 -or $hw.RamGB -ge 8)  { return @('qwen2.5:3b-instruct', 'Small and fast; fits a 4 GB GPU') }
-  return @('qwen2.5:1.5b-instruct', 'Lightest useful option')
+function Get-LlamaRelease([bool]$cuda) {
+  $rels = Get-Json 'https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=20'
+  $binPattern = if ($cuda) { '^llama-b\d+-bin-win-cuda-12\.\d+-x64\.zip$' } else { '^llama-b\d+-bin-win-cpu-x64\.zip$' }
+  foreach ($r in $rels) {
+    $names = @($r.assets | ForEach-Object { $_.name })
+    $bin = $names | Where-Object { $_ -match $binPattern } | Select-Object -First 1
+    if (-not $bin) { continue }
+    $binUrl = ($r.assets | Where-Object { $_.name -eq $bin }).browser_download_url
+    $cudart = $null; $cudartUrl = $null
+    if ($cuda) {
+      $cudart = $names | Where-Object { $_ -match '^cudart-llama-bin-win-cuda-12\.\d+-x64\.zip$' } | Select-Object -First 1
+      if ($cudart) { $cudartUrl = ($r.assets | Where-Object { $_.name -eq $cudart }).browser_download_url }
+    }
+    return [pscustomobject]@{ Tag = $r.tag_name; Bin = $bin; BinUrl = $binUrl; Cudart = $cudart; CudartUrl = $cudartUrl }
+  }
+  return $null
 }
 
 # ---------- 1. gather the extension files ----------
@@ -110,7 +118,7 @@ if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot 'manifest.json'))) {
   $tmp = Join-Path $env:TEMP ('vtc-translate-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
   New-Item -ItemType Directory -Path $tmp -Force | Out-Null
   $zip = Join-Path $tmp 'vtc.zip'
-  Invoke-WebRequest -Uri $repoZip -OutFile $zip -UseBasicParsing
+  Download $repoZip $zip
   Expand-Archive -Path $zip -DestinationPath $tmp -Force
   $src = (Get-ChildItem $tmp -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'manifest.json') } | Select-Object -First 1).FullName
   if (-not $src) { throw 'Could not unpack the download.' }
@@ -127,88 +135,106 @@ foreach ($f in $extFiles) {
 if (-not (Test-Path (Join-Path $InstallDir 'manifest.json'))) { throw "Copy failed: no manifest.json in $InstallDir" }
 Say "Extension installed to: $InstallDir" 'Green'
 
-# ---------- 2. find a model server ----------
+# ---------- 2. the runner ----------
 
-$candidates = @(
-  @{ key = 'ollama';   name = 'Ollama';      url = 'http://127.0.0.1:11434/v1' },
-  @{ key = 'lmstudio'; name = 'LM Studio';   url = 'http://127.0.0.1:1234/v1'  },
-  @{ key = 'llamacpp'; name = 'llama.cpp';   url = 'http://127.0.0.1:8080/v1'  },
-  @{ key = 'vllm';     name = 'vLLM';        url = 'http://127.0.0.1:8000/v1'  }
-)
-
-$found = $null; $foundModels = @()
-foreach ($c in $candidates) {
-  $m = Get-ModelList $c.url
-  if ($null -ne $m) {
-    $found = $c; $foundModels = $m.Models
-    Say ("Found {0} at {1}" -f $c.name, $c.url) 'Green'
-    break
+$binDir = Join-Path $InstallDir 'bin'
+New-Item -ItemType Directory -Path $binDir -Force | Out-Null
+$runner = Join-Path $binDir 'vtc-llama.exe'
+if (Test-Path (Join-Path $src 'runner\target\release\vtc-llama.exe')) {
+  Copy-Item (Join-Path $src 'runner\target\release\vtc-llama.exe') $runner -Force
+  Say "Runner installed from this folder."
+} else {
+  Say 'Downloading the vtc-llama runner...'
+  try {
+    Download "https://github.com/$Repo/releases/latest/download/vtc-llama.exe" $runner
+    Say "Runner installed: $runner" 'Green'
+  } catch {
+    Say "Could not download the runner ($($_.Exception.Message))." 'Yellow'
+    Say 'You can still start llama-server yourself; see the README.' 'Yellow'
   }
 }
 
-$chosen = $Provider
-if ($chosen -eq 'auto') {
-  if ($found) { $chosen = $found.key }
-  elseif ($Quiet) { $chosen = 'ollama' }
-  else {
-    Say ''
-    Say 'No local model server answered on this PC (Ollama :11434, LM Studio :1234, llama.cpp :8080, vLLM :8000).' 'Yellow'
-    Say '  1) Install Ollama now and pull a model for this PC   (recommended)'
-    Say '  2) I already have an OpenAI-compatible server - enter its URL'
-    Say '  3) Skip - I will set it up inside the extension later'
-    $pick = Ask 'Choose 1, 2 or 3' '1'
-    switch ($pick) {
-      '2' { $chosen = 'other' }
-      '3' { $chosen = 'skip' }
-      default { $chosen = 'ollama' }
+# ---------- 3. llama.cpp ----------
+
+$haveCuda = $false
+if (-not $CpuOnly) { $haveCuda = [bool](Get-Command nvidia-smi -ErrorAction SilentlyContinue) }
+
+$llama = Find-LlamaServer @($LlamaDir, (Join-Path $InstallDir 'llama.cpp'), 'C:\llama.cpp')
+if ($llama) {
+  Say "Found llama.cpp: $llama" 'Green'
+} elseif ($SkipLlama) {
+  Say 'Skipping the llama.cpp download (-SkipLlama).' 'Yellow'
+} else {
+  $kind = if ($haveCuda) { 'CUDA' } else { 'CPU' }
+  $sizeMB = if ($haveCuda) { 800 } else { 30 }
+  Say ''
+  Say "llama.cpp is not installed. The $kind build is about $sizeMB MB." 'Yellow'
+  $go = $Quiet -or (AskYesNo 'Download llama.cpp now?' $true)
+  if ($go) {
+    $rel = Get-LlamaRelease $haveCuda
+    if (-not $rel) { throw 'No llama.cpp Windows build found in the latest releases.' }
+    Say ("Downloading {0} from {1}..." -f $rel.Bin, $rel.Tag)
+    $llamaTmp = Join-Path $env:TEMP ('vtc-llama-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -ItemType Directory -Path $llamaTmp -Force | Out-Null
+    $binZip = Join-Path $llamaTmp 'llama.zip'
+    Download $rel.BinUrl $binZip
+    $llama = Join-Path $InstallDir 'llama.cpp'
+    New-Item -ItemType Directory -Path $llama -Force | Out-Null
+    Expand-Archive -Path $binZip -DestinationPath $llama -Force
+    if ($rel.CudartUrl) {
+      Say "Downloading the CUDA runtime ($($rel.Cudart))..."
+      $cdZip = Join-Path $llamaTmp 'cudart.zip'
+      Download $rel.CudartUrl $cdZip
+      Expand-Archive -Path $cdZip -DestinationPath $llama -Force
     }
+    # the zip may unpack into llama-bNNNNN\ - flatten it so llama-server.exe sits at the top
+    $nested = Get-ChildItem $llama -Directory -ErrorAction SilentlyContinue |
+              Where-Object { Test-Path (Join-Path $_.FullName 'llama-server.exe') } | Select-Object -First 1
+    if ($nested) {
+      Get-ChildItem $nested.FullName -Force | ForEach-Object { Move-Item $_.FullName $llama -Force }
+      Remove-Item $nested.FullName -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    if (-not (Test-Path (Join-Path $llama 'llama-server.exe'))) { throw "llama.cpp unpacked but llama-server.exe is missing in $llama" }
+    Say "llama.cpp installed: $llama" 'Green'
   }
 }
 
-# ---------- 3. Ollama path ----------
-
-$ollamaExe = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe'
-$recommended = $null
-if ($chosen -eq 'ollama') {
-  if (-not (Test-Path $ollamaExe)) {
-    $cmd = Get-Command ollama -ErrorAction SilentlyContinue
-    if ($cmd) { $ollamaExe = $cmd.Source }
-  }
-  if (-not (Test-Path $ollamaExe)) {
-    if ($Quiet -or (AskYesNo 'Ollama is not installed. Install it now with winget?' $true)) {
-      Say 'Installing Ollama (winget install Ollama.Ollama)...'
-      try {
-        & winget install --id Ollama.Ollama -e --accept-package-agreements --accept-source-agreements --silent 2>&1 | ForEach-Object { Say $_ }
-      } catch { Say "winget failed: $($_.Exception.Message)" 'Yellow'; Say 'Download it manually: https://ollama.com/download' 'Yellow' }
-      if (-not (Test-Path $ollamaExe)) { $cmd = Get-Command ollama -ErrorAction SilentlyContinue; if ($cmd) { $ollamaExe = $cmd.Source } }
-    }
-  }
-
-  if (Test-Path $ollamaExe) {
-    $hw = Get-Hardware
-    Say ("This PC: {0} GB RAM, GPU: {1}{2}" -f $hw.RamGB, $(if ($hw.Gpu) { $hw.Gpu } else { 'none detected' }), $(if ($hw.VramGB) { " ($($hw.VramGB) GB VRAM)" } else { '' }))
-    $rec = Recommend-Model $hw
-    $recommended = $rec[0]
-    Say ("Recommended for translation: {0} - {1}" -f $rec[0], $rec[1]) 'Cyan'
-    if (-not $Model) { $Model = Ask "Model to pull (Enter = $recommended)" $recommended }
-
-    # make sure the server is up before pulling
-    if ($null -eq (Get-ModelList 'http://127.0.0.1:11434/v1')) {
-      Say 'Starting Ollama...'
-      $app = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama app.exe'
-      if (Test-Path $app) { Start-Process -FilePath $app | Out-Null } else { Start-Process -FilePath $ollamaExe -ArgumentList 'serve' -WindowStyle Hidden | Out-Null }
-      for ($i = 0; $i -lt 20; $i++) { Start-Sleep -Seconds 1; if ($null -ne (Get-ModelList 'http://127.0.0.1:11434/v1')) { break } }
-    }
-
-    Say "Pulling $Model (this can take a few minutes and several GB)..."
-    try { & $ollamaExe pull $Model } catch { Say "Pull failed - run it yourself later: ollama pull $Model" 'Yellow' }
-  } else {
-    Say 'Ollama is still not installed. Set the provider up inside the extension instead.' 'Yellow'
-    $chosen = 'skip'
-  }
+if ($llama) {
+  try { [Environment]::SetEnvironmentVariable('VTC_LLAMA_DIR', $llama, 'User') } catch { }
 }
 
-# ---------- 4. tell the user what to do in the browser ----------
+# ---------- 4. a shortcut that starts the model server ----------
+
+if ($llama -and -not $NoShortcut -and (Test-Path $runner)) {
+  $cmd = Join-Path $InstallDir 'Start-Server.cmd'
+  $cmdText = @(
+    '@echo off',
+    'title VTC Translate Server',
+    ('set "VTC_LLAMA_DIR={0}"' -f $llama),
+    ('"{0}" serve --model {1}' -f $runner, $Model),
+    'echo.',
+    'echo The server stopped. Press any key to close this window.',
+    'pause >nul'
+  ) -join "`r`n"
+  Set-Content -Path $cmd -Value $cmdText -Encoding ASCII
+
+  $ws = New-Object -ComObject WScript.Shell
+  $targets = @((Join-Path ([Environment]::GetFolderPath('Desktop')) 'VTC Translate Server.lnk'))
+  $startMenu = Join-Path ([Environment]::GetFolderPath('Programs')) 'VTC Translate Server.lnk'
+  if (Test-Path (Split-Path $startMenu -Parent)) { $targets += $startMenu }
+  foreach ($t in $targets) {
+    try {
+      $lnk = $ws.CreateShortcut($t)
+      $lnk.TargetPath = $cmd
+      $lnk.WorkingDirectory = $InstallDir
+      $lnk.Description = 'Start the local translation model used by VTC Translate'
+      $lnk.Save()
+    } catch { Say "Could not create $t ($($_.Exception.Message))" 'Yellow' }
+  }
+  Say 'Shortcut created: "VTC Translate Server" (desktop + Start menu).' 'Green'
+}
+
+# ---------- 5. tell the user what to do in the browser ----------
 
 $browsers = @(
   @{ name = 'Chrome';  path = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"; url = 'chrome://extensions/' },
@@ -228,7 +254,7 @@ if (-not $NoBrowser -and $browsers.Count -gt 0) {
   $b = $browsers[$idx - 1]
   try {
     Set-Clipboard -Value $InstallDir
-    Say "Extension folder copied to your clipboard." 'Green'
+    Say 'Extension folder copied to your clipboard.' 'Green'
   } catch { }
   Start-Process -FilePath $b.path -ArgumentList $b.url
   Say ''
@@ -236,13 +262,13 @@ if (-not $NoBrowser -and $browsers.Count -gt 0) {
   Say 'Then click the VTC Translate toolbar icon: the setup page opens by itself.' 'Cyan'
 }
 
-# ---------- 5. optional always-on-top panel watcher ----------
+# ---------- 6. optional always-on-top panel watcher ----------
 
 $watcher = Join-Path $InstallDir 'Pin-Panel.ps1'
 
 $withWatcher = $Topmost
-if (-not $Topmost -and -not $Quiet -and $chosen -ne 'skip') { $withWatcher = AskYesNo 'Keep the floating panel always on top? (adds a tiny background task)' $true }
-if ($withWatcher) {
+if (-not $Topmost -and -not $Quiet) { $withWatcher = AskYesNo 'Keep the floating panel always on top? (adds a tiny background task)' $true }
+if ($withWatcher -and (Test-Path $watcher)) {
   try {
     $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f $watcher)
     $trigger = New-ScheduledTaskTrigger -AtLogOn
@@ -255,14 +281,15 @@ if ($withWatcher) {
   }
 }
 
+# ---------- 7. summary ----------
+
 Say ''
-Say 'Done. Summary:' 'Green'
+Say 'Done. What to do next:' 'Green'
+Say ("  1. Double-click ""VTC Translate Server"" on the desktop (first run downloads the 1.2 GB model)." -f '')
+Say  '  2. Wait for the "local translation server is ready" banner.'
+Say  '  3. Load unpacked in your browser if you have not yet, then open the extension settings.'
 Say ("  extension : {0}" -f $InstallDir)
-if ($chosen -ne 'skip') {
-  $finalUrl = if ($Url) { $Url } elseif ($found) { $found.url } else { 'http://127.0.0.1:11434/v1' }
-  $finalModel = if ($Model) { $Model } elseif ($foundModels.Count) { $foundModels[0] } elseif ($recommended) { $recommended } else { '(choose in Settings)' }
-  Say ("  provider  : {0}" -f $chosen)
-  Say ("  url       : {0}" -f $finalUrl)
-  Say ("  model     : {0}" -f $finalModel)
-}
-Say '  next      : Load unpacked in your browser, then follow the 3-step setup page.'
+if ($llama) { Say ("  llama.cpp : {0}" -f $llama) }
+if (Test-Path $runner) { Say ("  runner    : {0}" -f $runner) }
+Say ("  model     : {0}" -f $Model)
+Say  '  Settings  : http://127.0.0.1:8090/v1  with model  hy-mt3-uk  (press Test, then Save)'
