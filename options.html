@@ -1,0 +1,148 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>VTC Translate — Settings</title>
+<style>
+  :root { color-scheme: dark light; }
+  * { box-sizing: border-box; font-family: "Segoe UI", system-ui, sans-serif; }
+  body { margin: 0; background: #0b1222; color: #e2e8f0; font-size: 14px; line-height: 1.45; }
+  @media (prefers-color-scheme: light) { body { background: #f8fafc; color: #0f172a; } }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 28px 20px 90px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: #94a3b8; font-size: 13px; margin-bottom: 24px; }
+  h2 { font-size: 15px; margin: 28px 0 10px; color: #7dd3fc; letter-spacing: .3px; }
+  .card { background: #0f172a; border: 1px solid #1e293b; border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+  @media (prefers-color-scheme: light) { .card { background: #fff; border-color: #e2e8f0; } }
+  label { display: block; font-size: 11px; color: #94a3b8; margin-bottom: 3px; text-transform: uppercase; letter-spacing: .4px; }
+  input, select { width: 100%; background: #0b1222; color: inherit; border: 1px solid #334155; border-radius: 7px; padding: 6px 8px; font-size: 13px; }
+  @media (prefers-color-scheme: light) { input, select { background: #fff; border-color: #cbd5e1; } }
+  .grid { display: grid; gap: 10px; }
+  .g2 { grid-template-columns: 1fr 1fr; }
+  .g3 { grid-template-columns: 1fr 1fr 1fr; }
+  .g6 { grid-template-columns: repeat(6, 1fr); }
+  .row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+  .row > div { flex: 1; min-width: 120px; }
+  .behead { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .behead strong { font-size: 13px; flex: 1; }
+  .tag { font-size: 10px; padding: 1px 7px; border-radius: 999px; background: #1e293b; color: #94a3b8; }
+  button { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 7px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+  button:hover { background: #273449; }
+  button.primary { background: #1d4ed8; border-color: #2563eb; color: #fff; }
+  button.primary:hover { background: #2563eb; }
+  button.danger { color: #fca5a5; }
+  button.preset { text-align: left; padding: 10px 12px; }
+  button.preset.sel { border-color: #2563eb; background: #172554; }
+  .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .status { font-size: 12px; color: #7dd3fc; min-height: 16px; margin-top: 6px; }
+  .status.bad { color: #fca5a5; }
+  .footerbar { position: fixed; left: 0; right: 0; bottom: 0; background: #0b1222ee; border-top: 1px solid #1e293b;
+    padding: 10px 20px; display: flex; gap: 10px; justify-content: flex-end; backdrop-filter: blur(6px); }
+  @media (prefers-color-scheme: light) { .footerbar { background: #f8fafcee; border-color: #e2e8f0; } }
+  .hint { font-size: 12px; color: #94a3b8; }
+  code { background: #1e293b; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  .check { display: flex; align-items: center; gap: 8px; }
+  .check input { width: auto; }
+  .check label { text-transform: none; font-size: 13px; color: inherit; margin: 0; }
+  #setup { border-color: #2563eb; }
+  #setup.hidden { display: none; }
+  table.mini { width: 100%; border-collapse: collapse; font-size: 12px; }
+  table.mini td, table.mini th { text-align: left; padding: 3px 6px; border-bottom: 1px solid #1e293b; }
+  .step { color: #7dd3fc; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; margin: 12px 0 6px; }
+  a { color: #7dd3fc; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>VTC Translate</h1>
+  <div class="sub">Select text, translate whole pages, or type in the floating panel — translations come from any OpenAI-compatible model you point it at.</div>
+
+  <section id="setup" class="card hidden">
+    <div class="behead"><strong>Quick setup</strong><span class="tag" id="setupTag">1 of 3</span></div>
+
+    <div class="step">1 · Where should translations run?</div>
+    <div class="presets" id="presetBtns"></div>
+
+    <div class="step">2 · Connection</div>
+    <div class="grid g2">
+      <div><label for="setupUrl">Base URL (ends in /v1)</label><input id="setupUrl" spellcheck="false"></div>
+      <div><label for="setupModel">Model id</label><input id="setupModel" spellcheck="false" list="modelHints">
+        <datalist id="modelHints">
+          <option value="qwen2.5:7b-instruct">
+          <option value="qwen2.5:3b-instruct">
+          <option value="gemma3:4b">
+          <option value="gemma3:12b">
+          <option value="qwen3:8b">
+        </datalist>
+      </div>
+    </div>
+    <div class="grid g2" style="margin-top:10px">
+      <div><label for="setupKey">API key (only if your server needs one)</label><input id="setupKey" type="password" spellcheck="false"></div>
+      <div class="hint" id="presetHint" style="align-self:end; padding-bottom:6px"></div>
+    </div>
+
+    <div class="step">3 · Test, then finish</div>
+    <div class="row">
+      <button id="setupTest">Test connection</button>
+      <button id="setupSave" class="primary">Save &amp; finish</button>
+      <span id="setupStatus" class="status"></span>
+    </div>
+
+    <details style="margin-top:12px">
+      <summary class="hint" style="cursor:pointer">No local AI running yet? Start here</summary>
+      <p class="hint">Install <a href="https://ollama.com/download" target="_blank" rel="noreferrer">Ollama</a> (free, runs on your own machine), open it once, then pull a model in a terminal:</p>
+      <p><code>ollama pull qwen2.5:7b-instruct</code></p>
+      <p class="hint">Which model fits your computer? Rule of thumb (a bigger model translates better, a smaller one is faster):</p>
+      <table class="mini">
+        <tr><th>Your hardware</th><th>Good starting model</th><th>Notes</th></tr>
+        <tr><td>No dedicated GPU, 8 GB RAM</td><td><code>qwen2.5:3b-instruct</code></td><td>Slow but usable; <code>gemma3:1b</code> is faster</td></tr>
+        <tr><td>4–6 GB VRAM</td><td><code>qwen2.5:3b-instruct</code></td><td>Fits fully on the GPU</td></tr>
+        <tr><td>8–12 GB VRAM</td><td><code>qwen2.5:7b-instruct</code></td><td>The sweet spot for translation quality</td></tr>
+        <tr><td>16 GB VRAM or 32 GB RAM</td><td><code>gemma3:12b</code> or <code>qwen2.5:14b</code></td><td>Best fluency; slower per sentence</td></tr>
+        <tr><td>24 GB+ VRAM</td><td><code>gemma3:27b</code></td><td>Highest quality; needs a big GPU</td></tr>
+      </table>
+      <p class="hint">Also fine: LM Studio, llama.cpp (<code>llama-server</code>), vLLM, or a server on another machine — pick “OpenAI-compatible API” above and paste its <code>http://IP:port/v1</code> URL.</p>
+    </details>
+  </section>
+
+  <h2>General</h2>
+  <div class="card grid">
+    <div class="grid g3">
+      <div>
+        <label>Default backend</label>
+        <select id="defBackend"></select>
+      </div>
+      <div>
+        <label>Target language</label>
+        <select id="defTarget"></select>
+      </div>
+      <div>
+        <label>Page concurrency</label>
+        <input id="conc" type="number" min="1" max="6" step="1">
+      </div>
+    </div>
+    <div class="row">
+      <div class="check"><input type="checkbox" id="bubble"><label for="bubble">Show the translate bubble on text selection</label></div>
+      <div class="check"><input type="checkbox" id="autopush"><label for="autopush">Panel fills the page's chat box as you type</label></div>
+      <div class="check"><input type="checkbox" id="highlight"><label for="highlight">Mark translated blocks with a blue edge</label></div>
+      <div class="check"><input type="checkbox" id="skipCode"><label for="skipCode">Skip code blocks</label></div>
+    </div>
+    <div class="hint">Auto = text with Cyrillic goes to English, everything else goes to Ukrainian.</div>
+  </div>
+
+  <h2>Backends <span class="tag">advanced</span></h2>
+  <div id="backends"></div>
+  <div class="row" style="margin-top:6px">
+    <button id="add">+ Add backend</button>
+    <div class="hint">You can keep several models and switch between them in the panel.</div>
+  </div>
+
+  <div class="footerbar">
+    <span id="saveStatus" class="status" style="margin-right:auto"></span>
+    <button id="reset" class="danger">Reset to defaults</button>
+    <button id="save" class="primary">Save</button>
+  </div>
+</div>
+<script src="options.js"></script>
+</body>
+</html>

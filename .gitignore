@@ -1,0 +1,10 @@
+# build / editor leftovers
+node_modules/
+graphify-out/
+*.zip
+*.log
+pin-panel.log
+
+# local test profiles
+test-profile/
+.vscode/

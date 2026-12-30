@@ -1,0 +1,22 @@
+name = "vtc-translate-gateway"
+main = "cloudflare-worker.js"
+compatibility_date = "2026-01-01"
+
+# Secrets (set with `wrangler secret put NAME`):
+#   API_KEY      the real upstream API key
+#   APP_TOKEN    optional shared code users paste as the extension's "API key"
+[vars]
+# Put YOUR upstream here — it stays inside this file / your Cloudflare account.
+# The public copy in this repo is only an example; users never need it.
+UPSTREAM = "https://your-upstream.example.com/v1"
+MODEL = "my-model"
+LIMIT_PER_MIN = "20"
+MAX_TOKENS = "1024"
+
+[[durable_objects.bindings]]
+name = "LIMITER"
+class_name = "Limiter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Limiter"]

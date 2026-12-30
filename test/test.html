@@ -1,0 +1,33 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>VTC Translate test page</title>
+<style>body{font:16px/1.6 Georgia,serif;max-width:720px;margin:40px auto;padding:0 16px}
+h1{font-size:24px} .note{color:#666;font-size:13px}</style></head>
+<body>
+<h1>Comet extension smoke test</h1>
+<p id="p1">Are we still on for tonight, or did something come up?</p>
+<p id="p2">I was thinking about you all night, and I could not wait to hear your voice again.</p>
+<p id="p2uk">Привіт! Я вже скучила, коли ти приїдеш?</p>
+<ul><li id="li1">Just got home. Call me when you are free.</li>
+<li id="li2">The train leaves at seven in the morning.</li></ul>
+<p class="note">This paragraph is a note about the test.</p>
+<pre><code>const x = "do not translate me";</code></pre>
+
+<h2>Chat</h2>
+<div id="chat-log"></div>
+<textarea id="chat-input" placeholder="Message" aria-label="Message box" style="width:100%;height:64px"></textarea>
+<button id="chat-send" type="button">Send</button>
+<script>
+  const log = document.getElementById('chat-log');
+  const input = document.getElementById('chat-input');
+  function send() {
+    const v = input.value.trim();
+    if (!v) return;
+    const d = document.createElement('div');
+    d.className = 'msg';
+    d.textContent = 'SENT>> ' + v;
+    log.appendChild(d);
+    input.value = '';
+  }
+  document.getElementById('chat-send').onclick = send;
+</script>
+</body></html>

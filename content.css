@@ -1,0 +1,5 @@
+/* Optional page marker for translated blocks (settings: highlight) */
+[data-vtc-tr] {
+  border-left: 2px solid #38bdf8 !important;
+  padding-left: 6px !important;
+}
