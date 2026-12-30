@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "VTC Translate",
   "short_name": "VTC Translate",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Translate selections and whole pages, and type translations straight into any chat box. Ships a runner for llama.cpp and a 1.8B English-Ukrainian model; also works with Ollama, LM Studio, vLLM or any OpenAI-compatible API.",
   "permissions": [
     "storage",

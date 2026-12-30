@@ -59,12 +59,13 @@
       .bubble .glyph { color: #7dd3fc; }
       .card {
         position: fixed; z-index: 2147483647; width: min(420px, calc(100vw - 24px));
-        max-height: min(60vh, 520px); display: flex; flex-direction: column;
+        /* never taller than the visible viewport: header + buttons stay on screen */
+        max-height: min(560px, calc(100vh - 24px)); display: flex; flex-direction: column;
         background: #0f172a; color: #e2e8f0; border: 1px solid #334155;
         border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,.45); overflow: hidden;
       }
       .card header {
-        display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+        display: flex; align-items: center; gap: 8px; padding: 8px 10px; flex: 0 0 auto;
         border-bottom: 1px solid #1e293b; background: #111c33;
       }
       .card header .name { font-size: 12px; font-weight: 600; color: #7dd3fc; flex: 1;
@@ -74,9 +75,11 @@
         font-size: 11px; padding: 2px 4px; max-width: 120px;
       }
       .card .body { padding: 12px; overflow: auto; font-size: 15px; line-height: 1.5;
+        flex: 1 1 auto; min-height: 0;
         white-space: pre-wrap; word-break: break-word; }
       .card .body.muted { color: #94a3b8; font-style: italic; font-size: 13px; }
-      .card footer { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid #1e293b; }
+      .card footer { display: flex; gap: 6px; padding: 8px 10px; flex: 0 0 auto;
+        border-top: 1px solid #1e293b; }
       .card button {
         background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 7px;
         font-size: 12px; padding: 5px 10px; cursor: pointer;
@@ -138,14 +141,71 @@
     return null;
   }
 
-  function place(el, rect, height) {
+  // ---------- on-screen placement ----------
+  //
+  // A `position: fixed` element is laid out against the *page* viewport, which can be
+  // taller than the physical screen (window pushed off-screen, page zoom, browser UI
+  // overlap, DevTools docked). So: measure the rendered box and hard-clamp it into the
+  // visible viewport every time it moves or grows — the header and the buttons are then
+  // always reachable, and nothing ever renders outside the screen.
+
+  function viewBox() {
+    const vv = window.visualViewport;
+    const w = Math.round((vv && vv.width) || window.innerWidth);
+    const h = Math.round((vv && vv.height) || window.innerHeight);
+    const ox = Math.round((vv && vv.offsetLeft) || 0);
+    const oy = Math.round((vv && vv.offsetTop) || 0);
+    return { w, h, ox, oy };
+  }
+
+  function clampInto(el, pad) {
+    pad = pad || 8;
+    const r = el.getBoundingClientRect();
+    if (!r.width && !r.height) return;
+    const v = viewBox();
+    const minLeft = v.ox + pad, minTop = v.oy + pad;
+    const maxLeft = Math.max(minLeft, v.ox + v.w - r.width - pad);
+    const maxTop = Math.max(minTop, v.oy + v.h - r.height - pad);
+    const left = Math.min(Math.max(minLeft, r.left), maxLeft);
+    const top = Math.min(Math.max(minTop, r.top), maxTop);
+    if (Math.abs(left - r.left) > 0.5) { el.style.left = Math.round(left) + 'px'; el.style.right = 'auto'; }
+    if (Math.abs(top - r.top) > 0.5) { el.style.top = Math.round(top) + 'px'; el.style.bottom = 'auto'; }
+  }
+
+  // rect = the selection box the UI should sit next to (null keeps the current position)
+  function place(el, rect) {
     el.style.display = '';
-    const w = el.getBoundingClientRect().width || 200;
-    let left = Math.min(rect.right + 8, window.innerWidth - w - 10);
-    let top = rect.top - 38;
-    if (top < 6) top = Math.min(rect.bottom + 8, window.innerHeight - height - 10);
-    el.style.left = Math.max(6, left) + 'px';
-    el.style.top = Math.max(6, top) + 'px';
+    const r = el.getBoundingClientRect();
+    const v = viewBox();
+    const pad = 8, gap = 8;
+    let left, top;
+    if (rect) {
+      left = rect.right + gap;                                            // right of the text
+      if (left + r.width > v.ox + v.w - pad) left = rect.left - r.width - gap; // flip to the left
+      if (rect.bottom + gap + r.height <= v.oy + v.h - pad) top = rect.bottom + gap;   // below
+      else if (rect.top - gap - r.height >= v.oy + pad) top = rect.top - gap - r.height; // above
+      else top = rect.top - gap;                                          // taller than the gap
+    } else {
+      left = r.left; top = r.top;
+    }
+    el.style.left = Math.round(Math.max(v.ox + pad, left)) + 'px';
+    el.style.top = Math.round(Math.max(v.oy + pad, top)) + 'px';
+    clampInto(el, pad);       // final say: the whole box, buttons included, stays on screen
+  }
+
+  // Re-clamp everything we show when the viewport changes (window resize, zoom, keyboard).
+  let clampTimer = 0;
+  function reclampAll() {
+    clearTimeout(clampTimer);
+    clampTimer = setTimeout(() => {
+      if (!shadow) return;
+      shadow.querySelectorAll('.card, .bubble, .pill').forEach(el => clampInto(el));
+    }, 60);
+  }
+  window.addEventListener('resize', reclampAll);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', reclampAll);
+    window.visualViewport.addEventListener('scroll', reclampAll);
   }
 
   // ---------- selection bubble ----------
@@ -158,15 +218,16 @@
     const rect = selectionAnchorRect(sel);
     if (!rect) { hideBubble(); return; }
     ensureUI();
-    const bubbleTop = rect.top - 38;
     bubbleEl.style.left = '0px';
     bubbleEl.style.top = '0px';
     bubbleEl.style.display = '';
-    const w = bubbleEl.getBoundingClientRect().width;
-    let left = Math.min(rect.right + 8, window.innerWidth - w - 10);
-    let top = bubbleTop >= 6 ? bubbleTop : Math.min(rect.bottom + 8, window.innerHeight - 40);
-    bubbleEl.style.left = Math.max(6, left) + 'px';
-    bubbleEl.style.top = Math.max(6, top) + 'px';
+    const bw = bubbleEl.getBoundingClientRect().width || 120;
+    let left = Math.min(rect.right + 8, window.innerWidth - bw - 10);
+    let top = rect.top - 38;
+    if (top < 8) top = rect.bottom + 8;
+    bubbleEl.style.left = Math.max(8, left) + 'px';
+    bubbleEl.style.top = Math.max(8, top) + 'px';
+    clampInto(bubbleEl);      // never show it half off the screen (or over the taskbar)
   }
 
   function onBubbleClick() {
@@ -191,6 +252,7 @@
 
     const langs = ['English', 'Ukrainian', 'Spanish', 'French', 'German', 'Italian', 'Portuguese', 'Polish',
       'Dutch', 'Turkish', 'Japanese', 'Korean', 'Chinese (Simplified)', 'Arabic', 'Hebrew', 'Hindi', 'Russian'];
+    const pip = 'documentPictureInPicture' in window;
     card.innerHTML = `
       <header>
         <span class="name">VTC Translate</span>
@@ -203,10 +265,14 @@
         <button class="copy">Copy</button>
         <button class="replace">Replace</button>
         <button class="retry">Retry</button>
+        ${pip ? '<button class="pip" title="Open in an always-on-top window">⧉</button>' : ''}
         <button class="ghost close">✕</button>
       </footer>`;
     shadow.appendChild(card);
-    place(card, rect, 220);
+    place(card, rect);
+    // as the translation streams in and the box grows, keep it inside the screen
+    const ro = new ResizeObserver(() => clampInto(card));
+    ro.observe(card);
 
     const body = card.querySelector('.body');
     const nameEl = card.querySelector('.name');
@@ -214,7 +280,7 @@
     let result = '';
     let currentBackend = '';
 
-    const close = () => card.remove();
+    const close = () => { try { ro.disconnect(); } catch { /* ignore */ } card.remove(); };
     card.querySelector('.close').onclick = close;
     card.querySelector('.copy').onclick = async () => {
       try { await navigator.clipboard.writeText(result); card.querySelector('.copy').textContent = 'Copied'; }
@@ -247,11 +313,67 @@
         body.textContent = '⚠ ' + e.message;
         nameEl.textContent = 'VTC Translate';
       }
-      place(card, rect, Math.min(card.getBoundingClientRect().height || 220, 520));
+      place(card, rect);
     }
     card.querySelector('.retry').onclick = run;
     langSel.onchange = run;
+    const pipBtn = card.querySelector('.pip');
+    if (pipBtn) pipBtn.onclick = () => {
+      openPopout(result || body.textContent, langSel.value, nameEl.textContent)
+        .catch((e) => { pipBtn.textContent = '⚠'; pipBtn.title = 'Pop-out failed: ' + ((e && e.message) || e); });
+    };
     run();
+  }
+
+  // ---------- always-on-top pop-out ----------
+  //
+  // A Document Picture-in-Picture window is a real OS window that Chromium keeps above the
+  // browser and other apps. It is the only way a page-context panel can be "always on top".
+
+  function popoutCss() {
+    return `
+      * { box-sizing: border-box; font-family: "Segoe UI", system-ui, sans-serif; }
+      body { margin: 0; height: 100vh; display: flex; flex-direction: column;
+             background: #0b1222; color: #e2e8f0; font-size: 14px; }
+      header { display: flex; align-items: center; gap: 8px; padding: 8px 10px; flex: none;
+               background: #111c33; border-bottom: 1px solid #1e293b; }
+      header .name { flex: 1; font-size: 12px; font-weight: 600; color: #7dd3fc;
+                     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      header .lang { font-size: 11px; color: #94a3b8; }
+      main { flex: 1; min-height: 0; overflow: auto; padding: 12px;
+             font-size: 15px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+      footer { display: flex; gap: 6px; padding: 8px 10px; flex: none; border-top: 1px solid #1e293b; }
+      button { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 7px;
+               font-size: 12px; padding: 5px 10px; cursor: pointer; }
+      button:hover { background: #273449; }
+      button.ghost { margin-left: auto; background: transparent; border-color: transparent; color: #94a3b8; }
+    `;
+  }
+
+  async function openPopout(text, target, backend) {
+    const api = window.documentPictureInPicture;
+    if (!api || !text) return;
+    const win = await api.requestWindow({ width: 460, height: 340 });
+    const doc = win.document;
+    doc.head.innerHTML = `<meta charset="utf-8"><style>${popoutCss()}</style>`;
+    doc.title = 'VTC Translate';
+    doc.body.innerHTML = `
+        <header><span class="name"></span><span class="lang"></span></header>
+        <main></main>
+        <footer>
+          <button class="copy">Copy</button>
+          <button class="ghost close">✕</button>
+        </footer>`;
+    doc.querySelector('.name').textContent = backend || 'VTC Translate';
+    doc.querySelector('.lang').textContent = target || '';
+    doc.querySelector('main').textContent = text;
+    doc.querySelector('.copy').onclick = async () => {
+      const btn = doc.querySelector('.copy');
+      try { await win.navigator.clipboard.writeText(text); btn.textContent = 'Copied'; }
+      catch { btn.textContent = 'Copy failed'; }
+      setTimeout(() => { btn.textContent = 'Copy'; }, 1200);
+    };
+    doc.querySelector('.close').onclick = () => win.close();
   }
 
   // ---------- in-place page translation ----------

@@ -122,7 +122,8 @@ cargo build --release      # runner\target\release\vtc-llama.exe
 
 | Action | How |
 |---|---|
-| Translate a selection | Select text → the bubble appears → **Alt+T** also works |
+| Translate a selection | Select text → the bubble appears → **Alt+T** also works. The result box always opens fully on screen, above or beside the text, and its buttons are always reachable |
+| Keep a translation on top | **⧉** in the result box opens it in a small always-on-top window that stays above every other app while you type elsewhere |
 | Translate a whole page | **Alt+P**, or the **Page** button in the panel; **Restore** puts the original back |
 | Translate while you type | Click the toolbar icon, then the **↗** button to float the panel; it stays on top of other windows |
 | Write into a chat box | Click **Link** in the panel to attach it to the page's message box, tick **auto-push**, then type |
